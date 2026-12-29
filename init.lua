@@ -718,6 +718,20 @@ do
     end,
   })
 
+  -- Neovim treats Helm chart files as plain YAML, so detect them by the chart's Chart.yaml
+  local function in_chart(filetype)
+    return function(path)
+      if vim.fs.root(path, 'Chart.yaml') then return filetype end
+    end
+  end
+  vim.filetype.add {
+    pattern = {
+      ['.*/templates/.*%.ya?ml'] = in_chart 'helm',
+      ['.*/templates/.*%.tpl'] = in_chart 'helm',
+      ['.*/values[^/]*%.ya?ml'] = in_chart 'yaml.helm-values',
+    },
+  }
+
   -- Enable the following language servers
   --  Feel free to add/remove any LSPs that you want here. They will automatically be installed.
   --  See `:help lsp-config` for information about keys and how to configure
@@ -725,11 +739,33 @@ do
   local servers = {
     -- clangd = {},
     gopls = {},
-    -- pyright = {},
-    -- tsc = {},
-    standardrb = {},
+
+    -- TypeScript. `tsc` is TypeScript 7's built-in language server. ESLint and
+    -- Biome only attach in projects that have a config file for them.
+    tsc = {},
+    eslint = {},
+    biome = {},
+
+    -- Python: Pyrefly for types and navigation, Ruff for linting
+    pyrefly = {},
+    ruff = {},
+
+    -- Terraform (terraform-ls needs the `terraform` command)
+    terraformls = {},
     tflint = {},
-    ts_ls = {},
+
+    -- Kubernetes
+    helm_ls = {},
+    yamlls = {
+      settings = {
+        yaml = {
+          schemas = {
+            kubernetes = { '**/k8s/**/*.{yml,yaml}', '**/kubernetes/**/*.{yml,yaml}', '**/manifests/**/*.{yml,yaml}' },
+          },
+        },
+      },
+    },
+
     --
     -- Some languages (like rust) have entire language plugins that can be useful:
     --    https://github.com/mrcjkb/rustaceanvim
@@ -796,7 +832,7 @@ do
   -- You can press `g?` for help in this menu.
   local ensure_installed = vim.tbl_keys(servers or {})
   vim.list_extend(ensure_installed, {
-    -- You can add other tools here that you want Mason to install
+    'prettier',
   })
 
   require('mason-tool-installer').setup { ensure_installed = ensure_installed }
@@ -814,6 +850,7 @@ end
 do
   -- [[ Formatting ]]
   vim.pack.add { gh 'stevearc/conform.nvim' }
+  local web_formatters = { 'biome', 'prettier', stop_after_first = true }
   require('conform').setup {
     notify_on_error = false,
     format_on_save = function(bufnr)
@@ -833,12 +870,20 @@ do
     },
     -- You can also specify external formatters in here.
     formatters_by_ft = {
-      -- rust = { 'rustfmt' },
-      -- Conform can also run multiple formatters sequentially
-      -- python = { "isort", "black" },
-      --
-      -- You can use 'stop_after_first' to run the first available formatter from the list
-      -- javascript = { "prettierd", "prettier", stop_after_first = true },
+      javascript = web_formatters,
+      javascriptreact = web_formatters,
+      typescript = web_formatters,
+      typescriptreact = web_formatters,
+      json = web_formatters,
+      jsonc = web_formatters,
+      css = web_formatters,
+      python = { 'ruff_organize_imports', 'ruff_format' },
+      terraform = { 'terraform_fmt' },
+      ['terraform-vars'] = { 'terraform_fmt' },
+    },
+    formatters = {
+      -- Without a Biome config in the project, fall through to Prettier
+      biome = { require_cwd = true },
     },
   }
 
